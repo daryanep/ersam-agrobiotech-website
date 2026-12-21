@@ -52,7 +52,7 @@ export function SmartImage({
       {!loaded && !failed && (
         <div
           aria-hidden="true"
-          className="skeleton-shimmer absolute inset-0 bg-[#143f31]/30 backdrop-blur-sm"
+          className="skeleton-shimmer absolute inset-0 bg-[#143f31]/30"
         />
       )}
 
@@ -65,8 +65,8 @@ export function SmartImage({
           referrerPolicy="no-referrer"
           onLoad={() => setLoaded(true)}
           onError={() => setFailed(true)}
-          className={`transition-all duration-700 ease-out ${
-            loaded ? 'opacity-100 scale-100 blur-0' : 'opacity-0 scale-105 blur-md'
+          className={`transition-opacity duration-500 ease-out ${
+            loaded ? 'opacity-100' : 'opacity-0'
           } ${className}`}
         />
       ) : (

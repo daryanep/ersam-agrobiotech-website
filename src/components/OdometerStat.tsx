@@ -1,7 +1,9 @@
 import NumberFlow from '@number-flow/react';
 import { useInView, useReducedMotion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
+import { useIsMobile } from '../hooks/useIsMobile';
 import { useLanguage } from '../i18n/LanguageContext';
+import { formatCurrencyValue } from '../lib/format';
 
 interface OdometerStatProps {
   value: number;
@@ -19,8 +21,9 @@ export function OdometerStat({
   className = '',
 }: OdometerStatProps) {
   const { locale } = useLanguage();
+  const isMobile = useIsMobile();
   const ref = useRef<HTMLDivElement>(null);
-  const inView = useInView(ref, { once: true, amount: 0.3 });
+  const inView = useInView(ref, { once: true, amount: 0.25 });
   const prefersReduced = useReducedMotion();
   const [displayValue, setDisplayValue] = useState(prefersReduced ? value : 0);
 
@@ -29,27 +32,58 @@ export function OdometerStat({
       setDisplayValue(value);
       return;
     }
-    if (inView) {
-      const id = window.setTimeout(() => setDisplayValue(value), 80);
-      return () => window.clearTimeout(id);
+    if (!inView) return;
+
+    if (isMobile) {
+      // Lightweight rAF count-up for smooth mobile frame rate
+      let rafId = 0;
+      const start = performance.now();
+      const duration = 680;
+      const tick = (now: number) => {
+        const progress = Math.min(1, (now - start) / duration);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        setDisplayValue(Math.round(value * eased));
+        if (progress < 1) {
+          rafId = requestAnimationFrame(tick);
+        }
+      };
+      rafId = requestAnimationFrame(tick);
+      return () => cancelAnimationFrame(rafId);
     }
-  }, [inView, prefersReduced, value]);
+
+    const id = window.setTimeout(() => setDisplayValue(value), 60);
+    return () => window.clearTimeout(id);
+  }, [inView, isMobile, prefersReduced, value]);
 
   return (
     <div
       ref={ref}
-      className={`spotlight-card rounded-[var(--radius-card)] border border-border-hair bg-surface p-6 md:p-7 transition-all duration-300 ${className}`}
+      className={`spotlight-card rounded-[var(--radius-card)] border border-border-hair bg-surface p-6 md:p-7 transition-colors duration-200 ${className}`}
     >
       <div className="relative z-10">
         <div className="font-display text-4xl font-bold tracking-tight text-ink tabular-nums md:text-[2.75rem]">
-          <NumberFlow
-            value={displayValue}
-            locales={locale === 'id' ? 'id-ID' : 'en-US'}
-            format={{ useGrouping: true }}
-            transformTiming={{ duration: prefersReduced ? 0 : 950, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }}
-            spinTiming={{ duration: prefersReduced ? 0 : 950, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }}
-            suffix={suffix}
-          />
+          {isMobile ? (
+            <span>
+              {formatCurrencyValue(displayValue, locale)}
+              {suffix}
+            </span>
+          ) : (
+            <NumberFlow
+              isolate
+              value={displayValue}
+              locales={locale === 'id' ? 'id-ID' : 'en-US'}
+              format={{ useGrouping: true }}
+              transformTiming={{
+                duration: prefersReduced ? 0 : 750,
+                easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+              }}
+              spinTiming={{
+                duration: prefersReduced ? 0 : 750,
+                easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+              }}
+              suffix={suffix}
+            />
+          )}
         </div>
         <p className="mt-2 font-display text-base font-semibold text-ink">
           {label}
@@ -67,38 +101,56 @@ export function OdometerStat({
 interface OdometerPriceProps {
   value: number;
   className?: string;
+  animate?: boolean;
 }
 
-export function OdometerPrice({ value, className = '' }: OdometerPriceProps) {
+export function OdometerPrice({
+  value,
+  className = '',
+  animate = true,
+}: OdometerPriceProps) {
   const { locale, t } = useLanguage();
+  const isMobile = useIsMobile();
   const ref = useRef<HTMLSpanElement>(null);
   const inView = useInView(ref, { once: true, amount: 0.2 });
   const prefersReduced = useReducedMotion();
-  const [displayValue, setDisplayValue] = useState(prefersReduced ? value : 0);
+  const shouldSpin = animate && !prefersReduced && !isMobile;
+  const [displayValue, setDisplayValue] = useState(shouldSpin ? 0 : value);
 
   useEffect(() => {
-    if (prefersReduced) {
+    if (!shouldSpin) {
       setDisplayValue(value);
       return;
     }
     if (inView) {
-      const id = window.setTimeout(() => setDisplayValue(value), 60);
+      const id = window.setTimeout(() => setDisplayValue(value), 40);
       return () => window.clearTimeout(id);
     }
-  }, [inView, prefersReduced, value]);
+  }, [inView, shouldSpin, value]);
 
   return (
     <span ref={ref} className={`inline-flex items-baseline gap-1 tabular-nums ${className}`}>
       <span className="text-xs font-medium text-ink-subtle">
         {t.common.currencyPrefix}
       </span>
-      <NumberFlow
-        value={displayValue}
-        locales={locale === 'id' ? 'id-ID' : 'en-US'}
-        format={{ useGrouping: true }}
-        transformTiming={{ duration: prefersReduced ? 0 : 750, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }}
-        spinTiming={{ duration: prefersReduced ? 0 : 750, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }}
-      />
+      {shouldSpin ? (
+        <NumberFlow
+          isolate
+          value={displayValue}
+          locales={locale === 'id' ? 'id-ID' : 'en-US'}
+          format={{ useGrouping: true }}
+          transformTiming={{
+            duration: 650,
+            easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+          }}
+          spinTiming={{
+            duration: 650,
+            easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+          }}
+        />
+      ) : (
+        <span>{formatCurrencyValue(value, locale)}</span>
+      )}
     </span>
   );
 }

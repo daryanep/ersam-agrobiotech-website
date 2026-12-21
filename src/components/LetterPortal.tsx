@@ -1,5 +1,6 @@
 import { motion, useReducedMotion } from 'motion/react';
 import { useMemo } from 'react';
+import { useIsMobile } from '../hooks/useIsMobile';
 
 const SESSION_KEY = 'ersam-letter-portal-played';
 
@@ -19,6 +20,7 @@ export function LetterPortal({
   delay = 0,
 }: LetterPortalProps) {
   const prefersReduced = useReducedMotion();
+  const isMobile = useIsMobile();
 
   const shouldPlayFull = useMemo(() => {
     if (!fullIntro || prefersReduced) return false;
@@ -41,7 +43,7 @@ export function LetterPortal({
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
-        transition={{ duration: 0.3 }}
+        transition={{ duration: 0.25 }}
       >
         <Tag className={className}>{text}</Tag>
       </motion.div>
@@ -49,13 +51,47 @@ export function LetterPortal({
   }
 
   const words = text.split(' ');
-  const charStagger = shouldPlayFull ? 0.028 : 0.012;
-  const duration = shouldPlayFull ? 0.56 : 0.34;
+
+  // Mobile: animate per word with compositor-only transform + opacity (no blur filter, far fewer GPU layers)
+  if (isMobile) {
+    const wordStagger = shouldPlayFull ? 0.048 : 0.03;
+    const wordDuration = shouldPlayFull ? 0.36 : 0.26;
+
+    return (
+      <Tag className={className} aria-label={text}>
+        {words.map((word, wordIdx) => (
+          <motion.span
+            key={`${word}-${wordIdx}`}
+            aria-hidden="true"
+            className="inline-block whitespace-nowrap transform-gpu"
+            initial={
+              shouldPlayFull
+                ? { opacity: 0, y: 14, scale: 0.88 }
+                : { opacity: 0, y: 10 }
+            }
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{
+              duration: wordDuration,
+              delay: delay + wordIdx * wordStagger,
+              ease: [0.22, 1, 0.36, 1],
+            }}
+          >
+            {word}
+            {wordIdx < words.length - 1 ? '\u00A0' : null}
+          </motion.span>
+        ))}
+      </Tag>
+    );
+  }
+
+  // Desktop: per-character 3D portal without GPU-heavy blur filter animations
+  const charStagger = shouldPlayFull ? 0.022 : 0.01;
+  const duration = shouldPlayFull ? 0.48 : 0.3;
   let runningIndex = 0;
 
   return (
     <Tag
-      className={`${className}`}
+      className={className}
       aria-label={text}
       style={{ perspective: 900 }}
     >
@@ -72,28 +108,25 @@ export function LetterPortal({
               return (
                 <motion.span
                   key={`${wordIdx}-${charIdx}-${char}`}
-                  className="inline-block origin-center will-change-transform"
+                  className="inline-block origin-center transform-gpu"
                   initial={
                     shouldPlayFull
                       ? {
                           opacity: 0,
-                          scale: 0.25,
-                          filter: 'blur(10px)',
-                          rotateX: 52,
-                          rotateY: -18,
-                          y: 12,
+                          scale: 0.32,
+                          rotateX: 46,
+                          rotateY: -14,
+                          y: 10,
                         }
                       : {
                           opacity: 0,
-                          scale: 0.82,
-                          filter: 'blur(4px)',
-                          y: 8,
+                          scale: 0.86,
+                          y: 7,
                         }
                   }
                   animate={{
                     opacity: 1,
                     scale: 1,
-                    filter: 'blur(0px)',
                     rotateX: 0,
                     rotateY: 0,
                     y: 0,

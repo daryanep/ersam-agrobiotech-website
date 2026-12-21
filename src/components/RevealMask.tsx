@@ -1,5 +1,6 @@
 import { motion, useReducedMotion } from 'motion/react';
 import type { ReactNode } from 'react';
+import { useIsMobile } from '../hooks/useIsMobile';
 
 interface RevealMaskProps {
   children: ReactNode;
@@ -15,15 +16,26 @@ export function RevealMask({
   direction = 'up',
 }: RevealMaskProps) {
   const prefersReduced = useReducedMotion();
+  const isMobile = useIsMobile();
 
-  if (prefersReduced) {
+  if (prefersReduced || isMobile) {
     return (
       <motion.div
-        className={className}
-        initial={{ opacity: 0 }}
-        whileInView={{ opacity: 1 }}
-        viewport={{ once: true, amount: 0.12 }}
-        transition={{ duration: 0.28, delay }}
+        className={`transform-gpu ${className}`}
+        initial={
+          prefersReduced
+            ? { opacity: 0 }
+            : direction === 'up'
+            ? { opacity: 0, y: 14 }
+            : { opacity: 0, x: -12 }
+        }
+        whileInView={{ opacity: 1, y: 0, x: 0 }}
+        viewport={{ once: true, amount: 0.08 }}
+        transition={{
+          duration: prefersReduced ? 0.2 : 0.34,
+          delay: Math.min(delay, 0.12),
+          ease: [0.22, 1, 0.36, 1],
+        }}
       >
         {children}
       </motion.div>
@@ -54,7 +66,7 @@ export function RevealMask({
       }}
       viewport={{ once: true, amount: 0.12 }}
       transition={{
-        duration: 0.62,
+        duration: 0.56,
         delay,
         ease: [0.22, 1, 0.36, 1],
       }}

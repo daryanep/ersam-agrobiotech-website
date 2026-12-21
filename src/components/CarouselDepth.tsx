@@ -13,6 +13,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
+import { useIsMobile } from '../hooks/useIsMobile';
 import { useLanguage } from '../i18n/LanguageContext';
 
 interface CarouselDepthProps<T extends { id: string }> {
@@ -32,11 +33,11 @@ export function CarouselDepth<T extends { id: string }>({
 }: CarouselDepthProps<T>) {
   const { t } = useLanguage();
   const prefersReduced = useReducedMotion();
+  const isMobile = useIsMobile();
   const safeInitial = Math.min(Math.max(0, initialIndex), Math.max(0, items.length - 1));
   const [activeIndex, setActiveIndex] = useState(safeInitial);
   const dragOffset = useMotionValue(0);
 
-  // Reset activeIndex if filtered list shrinks
   useEffect(() => {
     if (activeIndex >= items.length) {
       setActiveIndex(Math.max(0, items.length - 1));
@@ -46,8 +47,7 @@ export function CarouselDepth<T extends { id: string }>({
   const goTo = useCallback(
     (index: number) => {
       if (items.length === 0) return;
-      const clamped = Math.max(0, Math.min(items.length - 1, index));
-      setActiveIndex(clamped);
+      setActiveIndex(Math.max(0, Math.min(items.length - 1, index)));
     },
     [items.length]
   );
@@ -59,8 +59,7 @@ export function CarouselDepth<T extends { id: string }>({
     (_event: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
       const atStart = activeIndex === 0 && info.offset.x > 0;
       const atEnd = activeIndex === items.length - 1 && info.offset.x < 0;
-      // Rubber-band edge resistance
-      const resistance = atStart || atEnd ? 0.28 : 0.72;
+      const resistance = atStart || atEnd ? 0.25 : 0.65;
       dragOffset.set(info.offset.x * resistance);
     },
     [activeIndex, dragOffset, items.length]
@@ -68,8 +67,8 @@ export function CarouselDepth<T extends { id: string }>({
 
   const handleDragEnd = useCallback(
     (_event: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
-      const threshold = 56;
-      const velocityThreshold = 320;
+      const threshold = 48;
+      const velocityThreshold = 280;
       if (
         (info.offset.x < -threshold || info.velocity.x < -velocityThreshold) &&
         activeIndex < items.length - 1
@@ -84,9 +83,9 @@ export function CarouselDepth<T extends { id: string }>({
 
       animate(dragOffset, 0, {
         type: 'spring',
-        stiffness: 380,
-        damping: 26,
-        mass: 0.75,
+        stiffness: 420,
+        damping: 30,
+        mass: 0.6,
       });
     },
     [activeIndex, dragOffset, items.length]
@@ -104,6 +103,8 @@ export function CarouselDepth<T extends { id: string }>({
 
   if (items.length === 0) return null;
 
+  const maxVisibleOffset = isMobile ? 1 : 2;
+
   return (
     <div
       className={`relative select-none ${className}`}
@@ -113,51 +114,48 @@ export function CarouselDepth<T extends { id: string }>({
       tabIndex={0}
       onKeyDown={handleKeyDown}
     >
-      {/* 3D stage */}
       <div
         className="relative mx-auto flex min-h-[450px] w-full items-center justify-center overflow-hidden px-4 py-6 sm:min-h-[470px]"
-        style={{ perspective: 1350 }}
+        style={isMobile ? undefined : { perspective: 1200 }}
       >
         <motion.div
           drag="x"
           dragConstraints={{ left: 0, right: 0 }}
-          dragElastic={0.42}
-          dragTransition={{ bounceStiffness: 360, bounceDamping: 24 }}
+          dragElastic={0.32}
+          dragMomentum={false}
           onDrag={handleDrag}
           onDragEnd={handleDragEnd}
-          style={{ x: dragOffset }}
-          className="relative flex h-[430px] w-full cursor-grab items-center justify-center active:cursor-grabbing sm:h-[450px]"
+          style={{ x: dragOffset, touchAction: 'pan-y' }}
+          className="relative flex h-[430px] w-full cursor-grab items-center justify-center transform-gpu active:cursor-grabbing sm:h-[450px]"
         >
           {items.map((item, idx) => {
             const offset = idx - activeIndex;
             const absOffset = Math.abs(offset);
             const isActive = offset === 0;
-            const isVisible = absOffset <= 2;
+            const isVisible = absOffset <= maxVisibleOffset;
 
-            // Coverflow transform
+            // Keep far-off cards unrendered on GPU to save mobile memory
+            if (absOffset > maxVisibleOffset + 1) {
+              return null;
+            }
+
             const translateX =
               offset === 0
                 ? 0
                 : offset < 0
-                ? Math.max(-2, offset) * 58 - (absOffset === 2 ? 22 : 0)
-                : Math.min(2, offset) * 58 + (absOffset === 2 ? 22 : 0);
+                ? Math.max(-2, offset) * (isMobile ? 84 : 58) - (absOffset === 2 ? 22 : 0)
+                : Math.min(2, offset) * (isMobile ? 84 : 58) + (absOffset === 2 ? 22 : 0);
 
-            const scale = isActive ? 1 : absOffset === 1 ? 0.84 : 0.7;
-            const rotateY = prefersReduced
-              ? 0
-              : isActive
-              ? 0
-              : offset < 0
-              ? 22
-              : -22;
-            const opacity = isActive ? 1 : absOffset === 1 ? 0.62 : 0.28;
-            const blurValue = prefersReduced
-              ? 0
-              : isActive
-              ? 0
-              : absOffset === 1
-              ? 1.5
-              : 3.5;
+            const scale = isActive ? 1 : absOffset === 1 ? (isMobile ? 0.9 : 0.85) : 0.72;
+            const rotateY =
+              prefersReduced || isMobile
+                ? 0
+                : isActive
+                ? 0
+                : offset < 0
+                ? 20
+                : -20;
+            const opacity = isActive ? 1 : absOffset === 1 ? (isMobile ? 0.72 : 0.65) : 0.3;
 
             return (
               <motion.div
@@ -169,27 +167,27 @@ export function CarouselDepth<T extends { id: string }>({
                   scale,
                   rotateY,
                   opacity: isVisible ? opacity : 0,
-                  filter: `blur(${blurValue}px)`,
                 }}
                 transition={
                   prefersReduced
-                    ? { duration: 0.2 }
+                    ? { duration: 0.16 }
+                    : isMobile
+                    ? { duration: 0.3, ease: [0.22, 1, 0.36, 1] }
                     : {
                         type: 'spring',
-                        stiffness: 260,
-                        damping: 28,
-                        mass: 0.8,
+                        stiffness: 320,
+                        damping: 30,
+                        mass: 0.65,
                       }
                 }
                 style={{
                   zIndex: 30 - absOffset * 10,
-                  transformStyle: 'preserve-3d',
                   pointerEvents: isVisible ? 'auto' : 'none',
                 }}
                 onClick={() => {
                   if (!isActive) goTo(idx);
                 }}
-                className={`absolute w-[84vw] max-w-[380px] sm:w-[360px] md:w-[390px] ${
+                className={`absolute w-[84vw] max-w-[380px] transform-gpu sm:w-[360px] md:w-[390px] ${
                   isActive ? '' : 'cursor-pointer'
                 }`}
               >
@@ -208,7 +206,7 @@ export function CarouselDepth<T extends { id: string }>({
             onClick={handlePrev}
             disabled={activeIndex === 0}
             aria-label={t.common.previousSlide}
-            className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-border-hair bg-surface text-ink shadow-sm transition-all duration-200 hover:border-border-strong hover:bg-surface-elevated disabled:cursor-not-allowed disabled:opacity-35"
+            className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-border-hair bg-surface text-ink shadow-sm transition-colors hover:border-border-strong hover:bg-surface-elevated disabled:cursor-not-allowed disabled:opacity-35"
           >
             <ChevronLeft className="h-5 w-5" aria-hidden="true" />
           </button>
@@ -226,15 +224,11 @@ export function CarouselDepth<T extends { id: string }>({
                   onClick={() => goTo(idx)}
                   className="inline-flex h-11 min-w-[24px] cursor-pointer items-center justify-center px-0.5"
                 >
-                  <motion.span
-                    animate={{
-                      width: isDotActive ? 28 : 8,
-                    }}
-                    transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-                    className={`block h-2 rounded-full transition-colors ${
+                  <span
+                    className={`block h-2 rounded-full transition-all duration-200 ${
                       isDotActive
-                        ? 'bg-primary'
-                        : 'bg-border-strong hover:bg-ink-subtle'
+                        ? 'w-7 bg-primary'
+                        : 'w-2 bg-border-strong hover:bg-ink-subtle'
                     }`}
                   />
                 </button>
@@ -247,7 +241,7 @@ export function CarouselDepth<T extends { id: string }>({
             onClick={handleNext}
             disabled={activeIndex === items.length - 1}
             aria-label={t.common.nextSlide}
-            className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-border-hair bg-surface text-ink shadow-sm transition-all duration-200 hover:border-border-strong hover:bg-surface-elevated disabled:cursor-not-allowed disabled:opacity-35"
+            className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-border-hair bg-surface text-ink shadow-sm transition-colors hover:border-border-strong hover:bg-surface-elevated disabled:cursor-not-allowed disabled:opacity-35"
           >
             <ChevronRight className="h-5 w-5" aria-hidden="true" />
           </button>

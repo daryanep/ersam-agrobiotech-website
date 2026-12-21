@@ -72,6 +72,7 @@ export function ProductCardPreview({
           <div>
             <OdometerPrice
               value={product.price}
+              animate={isActive}
               className="font-display text-xl font-bold text-ink"
             />
             <p className="text-xs text-ink-subtle">{product.unitLabel[locale]}</p>

@@ -2,6 +2,7 @@ import Lenis from 'lenis';
 import { useReducedMotion } from 'motion/react';
 import { useEffect, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
+import { useIsMobile } from '../hooks/useIsMobile';
 import { useTheme } from '../hooks/useTheme';
 import { useLanguage } from '../i18n/LanguageContext';
 import { FloatingWhatsApp } from './FloatingWhatsApp';
@@ -19,13 +20,13 @@ export function Layout({ children }: LayoutProps) {
   const { t } = useLanguage();
   const { pathname } = useLocation();
   const prefersReduced = useReducedMotion();
+  const isMobile = useIsMobile();
 
   useEffect(() => {
-    if (prefersReduced) return;
+    if (prefersReduced || isMobile) return;
     const lenis = new Lenis({
-      duration: 1.05,
+      duration: 1.0,
       smoothWheel: true,
-      touchMultiplier: 1.15,
     });
 
     let rafId = 0;
@@ -39,7 +40,7 @@ export function Layout({ children }: LayoutProps) {
       cancelAnimationFrame(rafId);
       lenis.destroy();
     };
-  }, [prefersReduced]);
+  }, [prefersReduced, isMobile]);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });
