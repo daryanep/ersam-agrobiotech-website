@@ -4,6 +4,9 @@ Website demo company profile multi-halaman untuk **ERSAM Agro-Biotech** (Pelatih
 
 > **Catatan:** Ini adalah demo desain, bukan website resmi ERSAM. Seluruh harga produk, angka statistik, alamat, koordinat peta, nomor kontak, serta tautan sosial/marketplace bersifat **dummy**.
 
+## Link Demo
+https://daryanep.github.io/ersam-agrobiotech-website/
+
 ## Menjalankan Proyek Secara Lokal
 
 1. Pastikan Node.js (versi 18+) sudah terpasang.
